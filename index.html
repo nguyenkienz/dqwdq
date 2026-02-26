@@ -1,0 +1,877 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+
+// ─── FONT INJECT ──────────────────────────────────────────────
+function InjectFonts() {
+  useEffect(() => {
+    if (!document.getElementById("sq-quiz-fonts")) {
+      const l = document.createElement("link");
+      l.id = "sq-quiz-fonts"; l.rel = "stylesheet";
+      l.href = "https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Baloo+2:wght@400;600;700;800&display=swap";
+      document.head.appendChild(l);
+    }
+  }, []);
+  return null;
+}
+
+// ─── SUBJECTS ─────────────────────────────────────────────────
+const SUBJECTS = [
+  { id:"toan",    name:"Toán học",     icon:"📐", color:"#3b82f6", bg:"#1d3461" },
+  { id:"tienganh",name:"Tiếng Anh",    icon:"🌐", color:"#8b5cf6", bg:"#2d1b5e" },
+  { id:"lichsu",  name:"Lịch sử",      icon:"🏛",  color:"#f59e0b", bg:"#3d2400" },
+  { id:"dialy",   name:"Địa lý",       icon:"🌍", color:"#10b981", bg:"#0d3320" },
+  { id:"vatly",   name:"Vật lý",       icon:"⚡", color:"#06b6d4", bg:"#0a2e38" },
+  { id:"sinhhoc", name:"Sinh học",     icon:"🌿", color:"#22c55e", bg:"#0a2e12" },
+  { id:"hoahoc",  name:"Hoá học",      icon:"🧪", color:"#ec4899", bg:"#3d0a28" },
+  { id:"tinhoc",  name:"Tin học",      icon:"💻", color:"#a78bfa", bg:"#1e1050" },
+];
+
+const GRADES = [6,7,8,9,10,11,12];
+
+// ─── QUESTION BANK ────────────────────────────────────────────
+// format: { q, opts:[A,B,C,D], ans:0-3, explain }
+const QB = {
+  toan: {
+    6: [
+      { q:"Kết quả của 15 × 4 - 12 ÷ 3 là:", opts:["56","60","52","48"], ans:0, explain:"15×4=60, 12÷3=4, 60-4=56" },
+      { q:"Số nào là bội của 7?", opts:["45","49","50","51"], ans:1, explain:"49 = 7 × 7" },
+      { q:"Phân số 18/24 rút gọn nhất là:", opts:["9/12","3/4","6/8","2/3"], ans:1, explain:"ƯCLN(18,24)=6 → 18/24 = 3/4" },
+      { q:"Chu vi hình chữ nhật có chiều dài 8cm, chiều rộng 5cm là:", opts:["40cm","26cm","13cm","80cm"], ans:1, explain:"C = 2×(8+5) = 26cm" },
+      { q:"3² + 4² bằng:", opts:["25","49","14","7"], ans:0, explain:"9 + 16 = 25" },
+    ],
+    7: [
+      { q:"Góc bù của góc 65° là:", opts:["25°","115°","35°","125°"], ans:1, explain:"Góc bù = 180° - 65° = 115°" },
+      { q:"Tỉ lệ thức: 2/3 = x/12, thì x bằng:", opts:["6","8","4","9"], ans:1, explain:"x = 2×12÷3 = 8" },
+      { q:"Giá trị của |−7| + |3| là:", opts:["4","10","-4","-10"], ans:1, explain:"|−7|=7, |3|=3, tổng=10" },
+      { q:"Tam giác đều có cạnh 6cm thì chu vi là:", opts:["12cm","18cm","36cm","6cm"], ans:1, explain:"3 × 6 = 18cm" },
+      { q:"Biểu thức 3x + 2 khi x = 4 là:", opts:["14","10","18","12"], ans:0, explain:"3×4+2=14" },
+    ],
+    8: [
+      { q:"Hằng đẳng thức (a+b)² = ?", opts:["a²+b²","a²+2ab+b²","a²-2ab+b²","2a+2b"], ans:1, explain:"(a+b)² = a² + 2ab + b²" },
+      { q:"Phân tích x²-9 thành nhân tử:", opts:["(x+3)²","(x-3)(x+3)","(x-9)(x+1)","(x+9)(x-1)"], ans:1, explain:"x²-9 = x²-3² = (x-3)(x+3)" },
+      { q:"Diện tích hình thang đáy lớn 10, đáy nhỏ 6, chiều cao 4 là:", opts:["64","32","24","40"], ans:1, explain:"S = (10+6)×4÷2 = 32" },
+      { q:"Giải pt: 2x - 5 = 11, x bằng:", opts:["3","6","8","5"], ans:2, explain:"2x=16, x=8" },
+      { q:"Đồ thị hàm y=2x đi qua điểm nào?", opts:["(1,1)","(2,4)","(3,5)","(1,3)"], ans:1, explain:"y=2×2=4, điểm (2,4) ✓" },
+    ],
+    9: [
+      { q:"Căn bậc hai của 169 là:", opts:["11","12","13","14"], ans:2, explain:"13²=169" },
+      { q:"PT bậc 2: x²-5x+6=0, nghiệm là:", opts:["x=2 và x=3","x=1 và x=6","x=-2 và x=-3","x=2 và x=-3"], ans:0, explain:"(x-2)(x-3)=0 → x=2 hoặc x=3" },
+      { q:"sin 30° bằng:", opts:["√3/2","1/2","√2/2","1"], ans:1, explain:"sin 30° = 1/2" },
+      { q:"Diện tích hình tròn bán kính 7 (π≈3.14) xấp xỉ:", opts:["43.96","153.86","21.98","87.92"], ans:1, explain:"S=π×7²=3.14×49≈153.86" },
+      { q:"cos 60° bằng:", opts:["√3/2","√2/2","1/2","0"], ans:2, explain:"cos 60° = 1/2" },
+    ],
+    10: [
+      { q:"Tập xác định của f(x)=1/(x-2) là:", opts:["R","R\\{2}","R\\{-2}","(2;+∞)"], ans:1, explain:"Mẫu ≠ 0 → x ≠ 2" },
+      { q:"Giá trị lớn nhất của y=-x²+4x-1 là:", opts:["3","4","2","5"], ans:0, explain:"y_max = -Δ/4a = -(16-4)/(-4) = 3, đỉnh x=2: y=−4+8−1=3" },
+      { q:"Tổng cấp số cộng 1+3+5+...+19 bằng:", opts:["100","90","110","80"], ans:0, explain:"Có 10 số lẻ từ 1→19, S=10×(1+19)/2=100" },
+      { q:"log₂(8) bằng:", opts:["2","3","4","8"], ans:1, explain:"2³=8 nên log₂8=3" },
+      { q:"Góc giữa hai vecto (1,0) và (0,1) là:", opts:["0°","45°","90°","180°"], ans:2, explain:"Tích vô hướng = 0 → vuông góc = 90°" },
+    ],
+    11: [
+      { q:"Đạo hàm của f(x)=x³-3x là:", opts:["3x²-3","3x²","x²-3","3x-3"], ans:0, explain:"f'(x)=3x²-3" },
+      { q:"∫x dx = ?", opts:["x²+C","x²/2+C","2x+C","x+C"], ans:1, explain:"∫x dx = x²/2 + C" },
+      { q:"Số tổ hợp C(5,2) bằng:", opts:["10","20","15","5"], ans:0, explain:"C(5,2)=5!/(2!×3!)=10" },
+      { q:"Giới hạn lim(x→2) (x²-4)/(x-2) bằng:", opts:["0","4","2","∞"], ans:1, explain:"=(x+2)(x-2)/(x-2)=x+2→4" },
+      { q:"cos(α+β) = ?", opts:["cosα+cosβ","cosαcosβ-sinαsinβ","cosαcosβ+sinαsinβ","sinαcosβ+cosαsinβ"], ans:1, explain:"Công thức cộng: cos(α+β)=cosαcosβ−sinαsinβ" },
+    ],
+    12: [
+      { q:"Nguyên hàm ∫e^x dx = ?", opts:["e^x","e^x+C","xe^x+C","e^x/x+C"], ans:1, explain:"∫eˣdx = eˣ + C" },
+      { q:"Thể tích khối cầu bán kính R là:", opts:["4πR²","(4/3)πR³","2πR³","πR³"], ans:1, explain:"V = (4/3)πR³" },
+      { q:"Số phức z=3+4i thì |z| bằng:", opts:["7","5","12","√7"], ans:1, explain:"|z|=√(3²+4²)=√25=5" },
+      { q:"Đạo hàm của sin(2x) là:", opts:["cos(2x)","2cos(2x)","-cos(2x)","-2cos(2x)"], ans:1, explain:"[sin(2x)]'=2cos(2x)" },
+      { q:"∫₀¹ x² dx bằng:", opts:["1","1/2","1/3","1/4"], ans:2, explain:"[x³/3]₀¹ = 1/3" },
+    ],
+  },
+
+  tienganh: {
+    6: [
+      { q:"What is the plural of 'child'?", opts:["childs","childes","children","childrens"], ans:2, explain:"'child' → irregular plural → 'children'" },
+      { q:"Choose the correct form: She ___ to school every day.", opts:["go","goes","going","gone"], ans:1, explain:"She (she/he/it) + goes (thêm -es)" },
+      { q:"'Happy' is the opposite of:", opts:["Funny","Sad","Angry","Tired"], ans:1, explain:"Happy ↔ Sad (vui ↔ buồn)" },
+      { q:"What time is it? It is ___ o'clock.", opts:["a","an","the","×"], ans:3, explain:"'o'clock' không cần mạo từ" },
+      { q:"My father ___ a doctor.", opts:["am","are","is","be"], ans:2, explain:"My father = he → 'is'" },
+    ],
+    7: [
+      { q:"She has lived here ___ 2010.", opts:["for","since","in","at"], ans:1, explain:"'Since' dùng với thời điểm cụ thể" },
+      { q:"The book ___ written by Tolstoy.", opts:["is","was","were","be"], ans:1, explain:"Bị động thì quá khứ → 'was written'" },
+      { q:"'Beautiful' → comparative form:", opts:["beautifuler","more beautiful","most beautiful","beautifulest"], ans:1, explain:"Tính từ dài dùng 'more'" },
+      { q:"___ you mind closing the window?", opts:["Do","Would","Can","Will"], ans:1, explain:"'Would you mind + V-ing' là lịch sự" },
+      { q:"They ___ football when it rained.", opts:["played","were playing","play","have played"], ans:1, explain:"Hành động đang diễn ra khi có sự kiện khác → Past Continuous" },
+    ],
+    8: [
+      { q:"If I ___ rich, I would travel the world.", opts:["am","was","were","be"], ans:2, explain:"Câu điều kiện loại 2: If + were (dù chủ ngữ nào)" },
+      { q:"He suggested ___ to the cinema.", opts:["to go","going","go","gone"], ans:1, explain:"suggest + V-ing" },
+      { q:"The synonym of 'enormous' is:", opts:["tiny","huge","pretty","ugly"], ans:1, explain:"enormous = huge (rất lớn)" },
+      { q:"I wish I ___ speak French.", opts:["can","could","will","would"], ans:1, explain:"'wish' + could (ước muốn không thực) " },
+      { q:"She is used to ___ up early.", opts:["get","gets","getting","got"], ans:2, explain:"'be used to' + V-ing" },
+    ],
+    9: [
+      { q:"No sooner ___ he arrived than it rained.", opts:["did","had","has","was"], ans:1, explain:"No sooner + Past Perfect: 'had he arrived'" },
+      { q:"'Pessimistic' means:", opts:["hopeful","negative/gloomy","excited","neutral"], ans:1, explain:"pessimistic = bi quan" },
+      { q:"The report must ___ by Friday.", opts:["submit","submitted","be submitted","submitting"], ans:2, explain:"must + be + V3 (bị động)" },
+      { q:"Not only ___ he sing, but he also dances.", opts:["does","did","can","is"], ans:0, explain:"Đảo ngữ với 'Not only': does he sing" },
+      { q:"Choose the word with different stress: 'photograph', 'photographer', 'photography'", opts:["photograph","photographer","photography","All same"], ans:0, explain:"PHOtograph / phoTOgrapher / phoTOgraphy" },
+    ],
+    10: [
+      { q:"By the time she arrived, they ___ the meeting.", opts:["finished","had finished","have finished","finish"], ans:1, explain:"Hành động hoàn thành trước → Past Perfect" },
+      { q:"'Ambiguous' means:", opts:["clear","having two meanings","angry","decisive"], ans:1, explain:"ambiguous = mơ hồ, có thể hiểu nhiều nghĩa" },
+      { q:"He talked as if he ___ everything.", opts:["knows","known","knew","know"], ans:2, explain:"'as if' + Past Simple (trái với thực tế)" },
+      { q:"The more you practice, ___ you become.", opts:["the better","better","the best","more better"], ans:0, explain:"The + comparative, the + comparative" },
+      { q:"Choose the passive: 'They will announce results tomorrow.'", opts:["Results will be announced tomorrow","Results are announced","Results were announced","Results have been announced"], ans:0, explain:"Will + be + V3" },
+    ],
+    11: [
+      { q:"Despite ___ hard, he failed the exam.", opts:["study","to study","studied","studying"], ans:3, explain:"despite + V-ing" },
+      { q:"'Procrastination' means:", opts:["hard work","delaying tasks","celebration","investigation"], ans:1, explain:"procrastination = sự trì hoãn" },
+      { q:"Had I known earlier, I ___ helped.", opts:["would","would have","will","will have"], ans:1, explain:"Điều kiện loại 3: would have + V3" },
+      { q:"The novel ___ I read last month won a prize.", opts:["who","whom","which","whose"], ans:2, explain:"'which' cho vật" },
+      { q:"'Unprecedented' most nearly means:", opts:["common","never happened before","very old","predictable"], ans:1, explain:"unprecedented = chưa từng có tiền lệ" },
+    ],
+    12: [
+      { q:"'Meticulous' means:", opts:["careless","very careful about details","fast","generous"], ans:1, explain:"meticulous = tỉ mỉ, cẩn thận" },
+      { q:"The decision ___ to close the factory shocked workers.", opts:["make","to make","made","making"], ans:2, explain:"'The decision made' = quyết định được đưa ra (past participle)" },
+      { q:"'Epitome' means:", opts:["enemy","perfect example","mistake","solution"], ans:1, explain:"epitome = hiện thân, ví dụ điển hình" },
+      { q:"Scarcely ___ she left when he arrived.", opts:["had","did","was","has"], ans:0, explain:"Scarcely + had + S + V3: đảo ngữ" },
+      { q:"'Tenacious' means:", opts:["weak","very determined","lazy","confused"], ans:1, explain:"tenacious = kiên trì, bền bỉ" },
+    ],
+  },
+
+  lichsu: {
+    6: [
+      { q:"Nhà nước Văn Lang do ai lập ra?", opts:["Hùng Vương","An Dương Vương","Thục Phán","Triệu Đà"], ans:0, explain:"Hùng Vương lập nhà nước Văn Lang, đóng đô ở Phong Châu" },
+      { q:"Trống đồng Đông Sơn thuộc nền văn hóa nào?", opts:["Óc Eo","Đông Sơn","Sa Huỳnh","Hòa Bình"], ans:1, explain:"Trống đồng là biểu tượng văn hóa Đông Sơn (~700 TCN)" },
+      { q:"Nhà nước Âu Lạc đóng đô ở đâu?", opts:["Phong Châu","Cổ Loa","Hoa Lư","Thăng Long"], ans:1, explain:"An Dương Vương xây thành Cổ Loa làm kinh đô" },
+      { q:"Khởi nghĩa Hai Bà Trưng năm nào?", opts:["38","40","43","111"], ans:1, explain:"Khởi nghĩa Hai Bà Trưng nổ ra năm 40 SCN" },
+      { q:"Ai là người đánh thắng quân Nam Hán trên sông Bạch Đằng năm 938?", opts:["Lý Bí","Ngô Quyền","Đinh Bộ Lĩnh","Lê Hoàn"], ans:1, explain:"Ngô Quyền đại thắng quân Nam Hán năm 938 trên sông Bạch Đằng" },
+    ],
+    7: [
+      { q:"Nhà Lý dời đô từ Hoa Lư về Thăng Long năm nào?", opts:["968","1010","1054","1075"], ans:1, explain:"Năm 1010, Lý Thái Tổ dời đô ra Thăng Long" },
+      { q:"Trận Như Nguyệt (1077) chống quân Tống do ai chỉ huy?", opts:["Lý Thường Kiệt","Trần Hưng Đạo","Lê Lợi","Nguyễn Trãi"], ans:0, explain:"Lý Thường Kiệt chỉ huy đánh thắng quân Tống tại phòng tuyến sông Như Nguyệt" },
+      { q:"Nhà Trần ba lần kháng chiến chống quân xâm lược nào?", opts:["Tống","Mông-Nguyên","Minh","Thanh"], ans:1, explain:"Nhà Trần ba lần kháng chiến chống Mông-Nguyên (1258, 1285, 1288)" },
+      { q:"Hịch tướng sĩ được viết bởi ai?", opts:["Lý Thường Kiệt","Nguyễn Trãi","Trần Hưng Đạo","Trần Quốc Toản"], ans:2, explain:"Trần Hưng Đạo viết Hịch tướng sĩ để động viên quân sĩ" },
+      { q:"Chiến thắng Bạch Đằng năm 1288 tiêu diệt đoàn thuyền của tướng nào?", opts:["Thoát Hoan","Ô Mã Nhi","Hốt Tất Liệt","Uriyangqadai"], ans:1, explain:"Ô Mã Nhi bị bắt trong trận Bạch Đằng 1288" },
+    ],
+    8: [
+      { q:"Khởi nghĩa Lam Sơn (1418-1427) do ai lãnh đạo?", opts:["Nguyễn Trãi","Lê Lợi","Lê Lai","Đinh Liệt"], ans:1, explain:"Lê Lợi lãnh đạo khởi nghĩa Lam Sơn chống quân Minh" },
+      { q:"Nguyễn Huệ lên ngôi hoàng đế lấy hiệu là:", opts:["Quang Trung","Quang Toản","Gia Long","Minh Mạng"], ans:0, explain:"Nguyễn Huệ lên ngôi lấy hiệu Quang Trung năm 1788" },
+      { q:"Chiến thắng Đống Đa (1789) đánh đuổi quân xâm lược nào?", opts:["Minh","Mông-Nguyên","Thanh","Pháp"], ans:2, explain:"Quang Trung đại phá 29 vạn quân Thanh mùa xuân 1789" },
+      { q:"Gia Long thống nhất đất nước năm nào?", opts:["1786","1802","1820","1858"], ans:1, explain:"Năm 1802, Nguyễn Ánh lên ngôi, lấy hiệu Gia Long, thống nhất đất nước" },
+      { q:"Thực dân Pháp nổ súng xâm lược Việt Nam đầu tiên ở đâu?", opts:["Hà Nội","Huế","Đà Nẵng","Sài Gòn"], ans:2, explain:"Ngày 1/9/1858, Pháp nổ súng tấn công Đà Nẵng" },
+    ],
+    9: [
+      { q:"Đảng Cộng sản Việt Nam thành lập ngày:", opts:["19/8/1945","3/2/1930","2/9/1945","30/4/1975"], ans:1, explain:"Đảng CSVN thành lập ngày 3/2/1930 tại Hương Cảng" },
+      { q:"Cách mạng tháng Tám năm 1945 thành công ngày:", opts:["2/9","19/8","19/12","30/4"], ans:1, explain:"19/8/1945: nhân dân giành chính quyền tại Hà Nội" },
+      { q:"Chiến dịch Điện Biên Phủ kết thúc năm:", opts:["1950","1953","1954","1955"], ans:2, explain:"7/5/1954: chiến dịch Điện Biên Phủ toàn thắng" },
+      { q:"Hiệp định Giơnevơ (1954) chia cắt Việt Nam theo vĩ tuyến:", opts:["16","17","18","19"], ans:1, explain:"Hiệp định Giơnevơ chia đôi đất nước theo vĩ tuyến 17" },
+      { q:"Ngày 30/4/1975 là ngày:", opts:["Thống nhất đất nước","Quốc khánh","Thành lập QĐND","Bầu cử Quốc hội"], ans:0, explain:"30/4/1975: Giải phóng miền Nam, thống nhất đất nước" },
+    ],
+    10: [
+      { q:"Cách mạng tư sản Pháp (1789) lật đổ chế độ:", opts:["Phong kiến","Tư bản","Cộng sản","Thực dân"], ans:0, explain:"Cách mạng Pháp 1789 lật đổ chế độ phong kiến quân chủ" },
+      { q:"Karl Marx và Friedrich Engels xuất bản Tuyên ngôn Cộng sản năm:", opts:["1789","1830","1848","1871"], ans:2, explain:"Tuyên ngôn Đảng Cộng sản ra đời năm 1848" },
+      { q:"Chiến tranh thế giới thứ nhất bắt đầu năm:", opts:["1900","1914","1918","1939"], ans:1, explain:"Thế chiến I bắt đầu 28/7/1914" },
+      { q:"Cách mạng tháng Mười Nga năm 1917 do ai lãnh đạo?", opts:["Stalin","Lenin","Trotsky","Marx"], ans:1, explain:"V.I. Lenin lãnh đạo Cách mạng tháng Mười Nga 1917" },
+      { q:"Liên Hợp Quốc thành lập năm:", opts:["1945","1948","1950","1955"], ans:0, explain:"LHQ thành lập 24/10/1945 sau Thế chiến II" },
+    ],
+    11: [
+      { q:"Chiến tranh thế giới thứ hai bùng nổ ngày:", opts:["1/9/1939","7/12/1941","6/6/1944","2/9/1945"], ans:0, explain:"1/9/1939: Đức tấn công Ba Lan, Thế chiến II bắt đầu" },
+      { q:"Hội nghị Yalta (1945) diễn ra giữa:", opts:["Mỹ-Anh-Pháp","Mỹ-Anh-Liên Xô","Mỹ-Liên Xô-Trung","Đức-Ý-Nhật"], ans:1, explain:"Hội nghị Yalta: Roosevelt, Churchill, Stalin" },
+      { q:"Chiến tranh Lạnh bắt đầu từ:", opts:["1945","1947","1949","1950"], ans:1, explain:"Chiến tranh Lạnh thường được coi bắt đầu từ 1947" },
+      { q:"Bức tường Berlin sụp đổ năm:", opts:["1985","1989","1991","1993"], ans:1, explain:"Bức tường Berlin sụp đổ 9/11/1989" },
+      { q:"Liên Xô tan rã năm:", opts:["1989","1990","1991","1992"], ans:2, explain:"Liên Xô chính thức tan rã ngày 25/12/1991" },
+    ],
+    12: [
+      { q:"Toàn cầu hoá là quá trình:", opts:["Chỉ về kinh tế","Kết nối các quốc gia trên mọi lĩnh vực","Chỉ về văn hóa","Sự cô lập quốc gia"], ans:1, explain:"Toàn cầu hóa = hội nhập kinh tế, văn hóa, chính trị toàn cầu" },
+      { q:"Cách mạng công nghiệp 4.0 đặc trưng bởi:", opts:["Hơi nước","Điện khí","Tự động hóa","AI và số hóa"], ans:3, explain:"CMCN 4.0: AI, IoT, Big Data, tự động hóa thông minh" },
+      { q:"ASEAN thành lập năm:", opts:["1945","1955","1967","1975"], ans:2, explain:"ASEAN thành lập 8/8/1967 tại Bangkok" },
+      { q:"Việt Nam gia nhập WTO năm:", opts:["2000","2004","2007","2010"], ans:2, explain:"Việt Nam chính thức gia nhập WTO ngày 11/1/2007" },
+      { q:"Đổi Mới ở Việt Nam bắt đầu từ Đại hội Đảng lần thứ:", opts:["IV","V","VI","VII"], ans:2, explain:"Đổi Mới bắt đầu từ Đại hội VI năm 1986" },
+    ],
+  },
+
+  dialy: {
+    6: [
+      { q:"Trái Đất cách Mặt Trời khoảng:", opts:["150 triệu km","15 triệu km","1,5 tỷ km","50 triệu km"], ans:0, explain:"Khoảng cách TB Trái Đất - Mặt Trời ≈ 150 triệu km" },
+      { q:"Bản đồ tỉ lệ 1:100.000 nghĩa là 1cm trên bản đồ = bao nhiêu ngoài thực tế?", opts:["100m","1km","10km","100km"], ans:1, explain:"1:100.000 → 1cm = 100.000cm = 1km" },
+      { q:"Đường kinh tuyến gốc (0°) đi qua:", opts:["Paris","Luân Đôn","Rome","Madrid"], ans:1, explain:"Kinh tuyến gốc đi qua đài thiên văn Greenwich, Luân Đôn" },
+      { q:"Trái Đất tự quay quanh trục mất bao lâu?", opts:["12 giờ","24 giờ","365 ngày","30 ngày"], ans:1, explain:"Trái Đất tự quay một vòng quanh trục mất ~24 giờ" },
+      { q:"Lục địa lớn nhất trên Trái Đất là:", opts:["Châu Mỹ","Châu Phi","Châu Á","Châu Âu"], ans:2, explain:"Châu Á là lục địa lớn nhất với diện tích ~44 triệu km²" },
+    ],
+    7: [
+      { q:"Đới khí hậu nào có lượng mưa lớn nhất?", opts:["Hàn đới","Ôn đới","Nhiệt đới","Cực"], ans:2, explain:"Nhiệt đới (xích đạo) có lượng mưa lớn nhất ~2000mm/năm" },
+      { q:"Núi cao nhất thế giới là:", opts:["K2","Everest","Kilimanjaro","Mont Blanc"], ans:1, explain:"Everest cao 8.849m là đỉnh núi cao nhất thế giới" },
+      { q:"Sông dài nhất thế giới là:", opts:["Amazon","Nile","Mississippi","Yangtze"], ans:1, explain:"Sông Nile dài ~6.650km là sông dài nhất thế giới" },
+      { q:"Hoang mạc lớn nhất thế giới là:", opts:["Sahara","Gobi","Arabian","Atacama"], ans:0, explain:"Sahara diện tích ~9 triệu km² là hoang mạc nóng lớn nhất" },
+      { q:"Châu lục không có dân cư thường trú là:", opts:["Châu Đại Dương","Nam Cực","Bắc Cực","Châu Phi"], ans:1, explain:"Nam Cực không có dân cư thường trú, chỉ có trạm nghiên cứu" },
+    ],
+    8: [
+      { q:"Việt Nam nằm ở múi giờ thứ:", opts:["GMT+6","GMT+7","GMT+8","GMT+9"], ans:1, explain:"Việt Nam thuộc múi giờ UTC+7" },
+      { q:"Đồng bằng sông Cửu Long được bồi đắp bởi phù sa sông:", opts:["Hồng","Mê Kông","Đà","Mã"], ans:1, explain:"ĐBSCL được bồi đắp bởi phù sa sông Mê Kông" },
+      { q:"Diện tích tự nhiên Việt Nam khoảng:", opts:["230.000 km²","330.000 km²","430.000 km²","530.000 km²"], ans:1, explain:"Diện tích VN ≈ 331.000 km²" },
+      { q:"Đường bờ biển Việt Nam dài khoảng:", opts:["2.000 km","3.260 km","4.000 km","5.000 km"], ans:1, explain:"Đường bờ biển VN dài ~3.260 km" },
+      { q:"Vùng núi nào cao nhất Việt Nam?", opts:["Trường Sơn","Tây Bắc","Đông Bắc","Tây Nguyên"], ans:1, explain:"Vùng núi Tây Bắc có Fansipan cao nhất (3.147m)" },
+    ],
+    9: [
+      { q:"Dân số Việt Nam hiện nay khoảng:", opts:["70 triệu","90 triệu","100 triệu","120 triệu"], ans:2, explain:"Dân số VN ~100 triệu người (2023)" },
+      { q:"Vùng kinh tế trọng điểm phía Nam gồm bao nhiêu tỉnh/thành?", opts:["5","7","8","9"], ans:1, explain:"Vùng KT trọng điểm phía Nam gồm 8 tỉnh/thành" },
+      { q:"Cây lúa được trồng nhiều nhất ở vùng nào?", opts:["Tây Bắc","Tây Nguyên","ĐBSH và ĐBSCL","Duyên hải miền Trung"], ans:2, explain:"Đồng bằng sông Hồng và ĐBSCL là vựa lúa lớn nhất" },
+      { q:"Nhà máy thủy điện lớn nhất Việt Nam là:", opts:["Hòa Bình","Sơn La","Lai Châu","Trị An"], ans:1, explain:"Thủy điện Sơn La (2.400 MW) lớn nhất VN và ĐNÁ" },
+      { q:"Cảng biển lớn nhất Việt Nam là:", opts:["Cảng Hải Phòng","Cảng Đà Nẵng","Cảng Sài Gòn","Cảng Vũng Tàu"], ans:2, explain:"Cảng Sài Gòn là cảng lớn nhất và bận rộn nhất VN" },
+    ],
+    10: [
+      { q:"Thạch quyển (lithosphere) gồm:", opts:["Chỉ vỏ Trái Đất","Vỏ + phần trên manti","Toàn bộ manti","Chỉ lớp đất mặt"], ans:1, explain:"Thạch quyển = vỏ Trái Đất + phần trên của manti (đến ~100km)" },
+      { q:"Hiện tượng El Niño gây ra:", opts:["Lạnh ở Thái Bình Dương","Nóng bất thường ở Thái Bình Dương","Bão nhiều hơn","Mưa axit"], ans:1, explain:"El Niño = nước biển Thái Bình Dương ấm bất thường" },
+      { q:"Dòng biển Gulf Stream ảnh hưởng khí hậu:", opts:["Tây Phi","Đông Nam Á","Tây Âu","Nam Mỹ"], ans:2, explain:"Gulf Stream giữ Tây Âu ấm hơn so với vĩ độ tương ứng" },
+      { q:"Biển Đông có diện tích khoảng:", opts:["1,5 triệu km²","3,5 triệu km²","5,5 triệu km²","7 triệu km²"], ans:1, explain:"Biển Đông ~3,5 triệu km²" },
+      { q:"Đô thị hóa dẫn đến hiện tượng nào sau đây?", opts:["Nhiều đất nông nghiệp hơn","Đảo nhiệt đô thị","Ít ô nhiễm hơn","Dân số nông thôn tăng"], ans:1, explain:"Đô thị hóa tạo 'đảo nhiệt' do bê tông, hoạt động CN" },
+    ],
+    11: [
+      { q:"Khu vực nào có mật độ dân số cao nhất thế giới?", opts:["Tây Âu","Nam Á","Đông Á","Đông Nam Á"], ans:1, explain:"Nam Á (Bangladesh, Ấn Độ) có mật độ DS rất cao" },
+      { q:"Tổ chức nào quản lý thương mại quốc tế?", opts:["IMF","WTO","World Bank","OECD"], ans:1, explain:"WTO (Tổ chức Thương mại Thế giới) quản lý thương mại quốc tế" },
+      { q:"Vành đai lửa Thái Bình Dương có:", opts:["Ít động đất nhất","70% động đất và núi lửa thế giới","Khí hậu ổn định","Nhiều tài nguyên dầu mỏ"], ans:1, explain:"Vành đai lửa TBD chứa ~75% núi lửa và ~90% động đất thế giới" },
+      { q:"Năng lượng tái tạo nào phát triển nhanh nhất hiện nay?", opts:["Thủy điện","Địa nhiệt","Điện mặt trời","Năng lượng sóng"], ans:2, explain:"Điện mặt trời (solar PV) tăng trưởng nhanh nhất hiện nay" },
+      { q:"Biến đổi khí hậu tác động lớn nhất đến:", opts:["Các nước phát triển","Các nước nghèo và vùng ven biển","Chỉ Bắc Cực","Chỉ Nam Cực"], ans:1, explain:"Nước nghèo và vùng ven biển dễ bị tổn thương nhất" },
+    ],
+    12: [
+      { q:"Toàn cầu hóa kinh tế đặc trưng bởi:", opts:["Tách biệt các nền kinh tế","Hội nhập và phụ thuộc lẫn nhau","Chỉ thương mại","Chỉ đầu tư"], ans:1, explain:"Toàn cầu hóa = hội nhập, tự do hóa thương mại và đầu tư" },
+      { q:"Trung Quốc là nền kinh tế lớn thứ mấy thế giới (theo GDP)?", opts:["1","2","3","4"], ans:1, explain:"Trung Quốc là nền kinh tế lớn thứ 2 thế giới" },
+      { q:"Chiến lược 'Vành đai và Con đường' do quốc gia nào khởi xướng?", opts:["Mỹ","Nhật","Trung Quốc","EU"], ans:2, explain:"Trung Quốc khởi xướng BRI (Belt and Road Initiative) năm 2013" },
+      { q:"Dân số thế giới hiện nay khoảng:", opts:["6 tỷ","7 tỷ","8 tỷ","10 tỷ"], ans:2, explain:"Dân số thế giới ~8 tỷ người (2023)" },
+      { q:"Việt Nam xuất khẩu nhiều nhất sang:", opts:["Trung Quốc","Nhật Bản","Mỹ","EU"], ans:2, explain:"Mỹ là thị trường XK lớn nhất của VN" },
+    ],
+  },
+
+  vatly: {
+    6: [
+      { q:"Đơn vị đo độ dài trong hệ SI là:", opts:["cm","mm","m","km"], ans:2, explain:"Đơn vị SI cơ bản đo độ dài là mét (m)" },
+      { q:"Vật nào sau đây dẫn điện tốt?", opts:["Gỗ","Nhựa","Đồng","Thủy tinh"], ans:2, explain:"Đồng là kim loại dẫn điện tốt" },
+      { q:"Khối lượng riêng của nước là:", opts:["100 kg/m³","500 kg/m³","1000 kg/m³","10000 kg/m³"], ans:2, explain:"Khối lượng riêng nước = 1000 kg/m³ = 1g/cm³" },
+      { q:"Lực nào kéo các vật về phía Trái Đất?", opts:["Lực đẩy","Lực ma sát","Trọng lực","Lực đàn hồi"], ans:2, explain:"Trọng lực (lực hút hấp dẫn của Trái Đất) kéo vật xuống" },
+      { q:"Nhiệt độ sôi của nước (ở áp suất chuẩn) là:", opts:["80°C","90°C","100°C","110°C"], ans:2, explain:"Nước sôi ở 100°C (373K) ở áp suất khí quyển tiêu chuẩn" },
+    ],
+    7: [
+      { q:"Công thức tính vận tốc là:", opts:["v=a.t","v=s/t","v=s.t","v=F/m"], ans:1, explain:"v = s/t (vận tốc = quãng đường / thời gian)" },
+      { q:"Đơn vị của lực trong hệ SI là:", opts:["kg","m/s","N (Newton)","W"], ans:2, explain:"Đơn vị lực là Newton (N)" },
+      { q:"Công thức tính áp suất là:", opts:["P=F.S","P=F/S","P=S/F","P=m.g"], ans:1, explain:"P = F/S (áp suất = lực / diện tích)" },
+      { q:"Tia sáng đi từ không khí vào nước bị:", opts:["Phản xạ hoàn toàn","Khúc xạ ra xa pháp tuyến","Khúc xạ lại gần pháp tuyến","Không đổi hướng"], ans:2, explain:"Ánh sáng vào môi trường đặc hơn → khúc xạ gần pháp tuyến hơn" },
+      { q:"Khi vật đứng yên, các lực tác dụng lên nó:", opts:["Bằng không","Cân bằng nhau","Chỉ có trọng lực","Chỉ có phản lực"], ans:1, explain:"Vật đứng yên → các lực cân bằng (hợp lực = 0)" },
+    ],
+    8: [
+      { q:"Công thức định luật Ohm là:", opts:["U=I/R","I=U.R","I=U/R","R=U.I"], ans:2, explain:"I = U/R (định luật Ohm)" },
+      { q:"Điện trở mắc nối tiếp: R = ?", opts:["R₁×R₂","R₁+R₂","R₁×R₂/(R₁+R₂)","1/R₁+1/R₂"], ans:1, explain:"Nối tiếp: R = R₁ + R₂" },
+      { q:"Công thức tính công suất điện:", opts:["P=U/I","P=U.I","P=I/U","P=U²/I"], ans:1, explain:"P = U × I (công suất = điện áp × cường độ)" },
+      { q:"Nam châm hút các vật liệu nào sau đây?", opts:["Đồng","Nhôm","Sắt","Vàng"], ans:2, explain:"Nam châm hút sắt, nickel, cobalt (vật liệu từ tính)" },
+      { q:"Nhiệt lượng Q = ?", opts:["m.c.Δt","m.Δt","c.Δt","m.c"], ans:0, explain:"Q = m.c.Δt (khối lượng × nhiệt dung riêng × độ tăng nhiệt)" },
+    ],
+    9: [
+      { q:"Vận tốc ánh sáng trong chân không là:", opts:["3×10⁶ m/s","3×10⁸ m/s","3×10¹⁰ m/s","3×10⁴ m/s"], ans:1, explain:"c ≈ 3×10⁸ m/s" },
+      { q:"Hiện tượng cảm ứng điện từ được phát hiện bởi:", opts:["Newton","Einstein","Faraday","Ohm"], ans:2, explain:"Michael Faraday phát hiện cảm ứng điện từ năm 1831" },
+      { q:"Máy biến thế hoạt động dựa trên:", opts:["Định luật Ohm","Cảm ứng điện từ","Hiệu ứng quang điện","Phản xạ toàn phần"], ans:1, explain:"Máy biến thế sử dụng nguyên lý cảm ứng điện từ" },
+      { q:"Tỉ số biến thế: U₁/U₂ = ?", opts:["n₁/n₂","n₂/n₁","n₁×n₂","n₁+n₂"], ans:0, explain:"U₁/U₂ = n₁/n₂ (số vòng dây cuộn sơ cấp/thứ cấp)" },
+      { q:"Điện năng được đo bằng đơn vị:", opts:["W","kW","kWh","A"], ans:2, explain:"Điện năng (năng lượng điện tiêu thụ) đo bằng kWh" },
+    ],
+    10: [
+      { q:"Định luật bảo toàn năng lượng phát biểu:", opts:["Năng lượng tự sinh ra","Năng lượng chuyển từ dạng này sang dạng khác, không mất đi","Năng lượng luôn tăng","Năng lượng tự mất đi"], ans:1, explain:"Năng lượng không tự sinh ra hay mất đi, chỉ chuyển dạng" },
+      { q:"Gia tốc trọng trường g ≈ ?", opts:["9,8 m/s","9,8 m/s²","10 m/s","10 m/s²"], ans:1, explain:"g ≈ 9,8 m/s² (thường lấy g = 10 m/s²)" },
+      { q:"Công thức động năng:", opts:["Eₖ=mv","Eₖ=mv²","Eₖ=½mv²","Eₖ=2mv²"], ans:2, explain:"Eₖ = ½mv²" },
+      { q:"Định luật III Newton (phản lực): Nếu A tác dụng lên B lực F, thì B tác dụng lên A:", opts:["Lực cùng hướng, khác độ lớn","Lực ngược hướng, cùng độ lớn","Không có lực phản lại","Lực lớn hơn F"], ans:1, explain:"Lực và phản lực bằng nhau, ngược chiều" },
+      { q:"Hiện tượng Doppler xảy ra khi:", opts:["Nguồn sáng đứng yên","Nguồn âm/sáng và người nghe chuyển động tương đối","Sóng phản xạ","Sóng nhiễu xạ"], ans:1, explain:"Hiệu ứng Doppler: tần số sóng thay đổi khi nguồn và người nghe chuyển động" },
+    ],
+    11: [
+      { q:"Điện trường của điện tích điểm Q tại khoảng cách r:", opts:["E=kQ/r","E=kQ/r²","E=kQr","E=kQ²/r"], ans:1, explain:"E = kQ/r² (định luật Coulomb cho điện trường)" },
+      { q:"Từ thông Φ = ?", opts:["B.S","B.S.cosα","B/S","B²S"], ans:1, explain:"Φ = B.S.cosα" },
+      { q:"Định luật Faraday: EMF cảm ứng tỉ lệ với:", opts:["Từ thông","Tốc độ biến thiên từ thông","Bình phương từ thông","Căn từ thông"], ans:1, explain:"ε = -dΦ/dt (EMF = - tốc độ biến thiên từ thông)" },
+      { q:"Quang điện ngoài xảy ra khi:", opts:["Ánh sáng có bước sóng đủ dài","Ánh sáng có tần số đủ lớn","Nhiệt độ đủ cao","Điện áp đủ lớn"], ans:1, explain:"Hiệu ứng quang điện: cần tần số ánh sáng ≥ tần số ngưỡng" },
+      { q:"Phản ứng hạt nhân E=mc² nghĩa là:", opts:["Khối lượng = năng lượng","Khuyết hụt khối lượng tạo ra năng lượng","Tốc độ ánh sáng biến thiên","Khối lượng không đổi"], ans:1, explain:"E=mc²: năng lượng từ hụt khối lượng (khám phá Einstein)" },
+    ],
+    12: [
+      { q:"Mô hình nguyên tử Bohr giải thích:", opts:["Hiệu ứng quang điện","Quang phổ vạch của Hydro","Phóng xạ","Nhiễu xạ"], ans:1, explain:"Bohr giải thích quang phổ vạch hydro bằng mô hình quỹ đạo lượng tử" },
+      { q:"Phóng xạ alpha phát ra hạt:", opts:["Electron","Positron","Hạt nhân Helium-4","Photon"], ans:2, explain:"Tia alpha = hạt nhân ⁴He (2 proton + 2 neutron)" },
+      { q:"Năng lượng liên kết hạt nhân càng lớn, hạt nhân càng:", opts:["Kém bền","Bền","Nặng hơn","Phóng xạ mạnh"], ans:1, explain:"Năng lượng liên kết lớn → hạt nhân bền vững" },
+      { q:"Phản ứng nhiệt hạch (fusion) là:", opts:["Tách hạt nhân nặng","Ghép hạt nhân nhẹ","Phóng xạ beta","Hấp thụ neutron"], ans:1, explain:"Nhiệt hạch: tổng hợp (fusion) các hạt nhân nhẹ" },
+      { q:"Hệ số phóng đại của kính hiển vi quang học thường đạt:", opts:["×10","×100","×1000","×10000"], ans:2, explain:"Kính hiển vi quang học thường phóng đại ~×1000" },
+    ],
+  },
+
+  sinhhoc: {
+    6: [
+      { q:"Tế bào được coi là đơn vị cơ bản của sự sống vì:", opts:["Rất nhỏ","Có thể thực hiện mọi chức năng sống","Chứa nhiều nước","Có màng tế bào"], ans:1, explain:"Tế bào là đơn vị cơ bản của mọi sinh vật sống" },
+      { q:"Quá trình quang hợp xảy ra ở:", opts:["Ty thể","Lục lạp","Nhân tế bào","Ribôxôm"], ans:1, explain:"Quang hợp diễn ra trong lục lạp (chloroplast)" },
+      { q:"Thực vật hấp thụ CO₂ qua:", opts:["Rễ","Thân","Khí khổng (lỗ khí)","Hoa"], ans:2, explain:"CO₂ vào lá qua khí khổng (stomata)" },
+      { q:"Sinh vật nào sống nhờ phân giải chất hữu cơ từ sinh vật chết?", opts:["Sinh vật sản xuất","Sinh vật tiêu thụ","Sinh vật phân giải","Ký sinh trùng"], ans:2, explain:"Vi khuẩn và nấm là sinh vật phân giải (decomposer)" },
+      { q:"Hô hấp tế bào tạo ra:", opts:["O₂ và H₂O","CO₂, H₂O và năng lượng (ATP)","Glucose","O₂ và ATP"], ans:1, explain:"Hô hấp: C₆H₁₂O₆ + O₂ → CO₂ + H₂O + ATP" },
+    ],
+    7: [
+      { q:"ADN có cấu trúc:", opts:["Một mạch thẳng","Chuỗi đơn","Chuỗi xoắn kép","Vòng đơn"], ans:2, explain:"ADN có cấu trúc xoắn kép (double helix - Watson & Crick)" },
+      { q:"Đơn phân (monomer) của protein là:", opts:["Nucleotide","Amino acid","Glucose","Acid béo"], ans:1, explain:"Protein được tạo từ các amino acid" },
+      { q:"Nhóm máu ABO được xác định bởi:", opts:["Protein trên hồng cầu","Màu sắc máu","Kích thước hồng cầu","Số lượng bạch cầu"], ans:0, explain:"Kháng nguyên A, B trên bề mặt hồng cầu xác định nhóm máu" },
+      { q:"Nguyên phân tạo ra bao nhiêu tế bào con?", opts:["1","2","4","8"], ans:1, explain:"Nguyên phân (mitosis) tạo 2 tế bào con giống nhau" },
+      { q:"Giảm phân tạo ra bao nhiêu tế bào con?", opts:["2","3","4","8"], ans:2, explain:"Giảm phân (meiosis) tạo 4 tế bào con (giao tử)" },
+    ],
+    8: [
+      { q:"Enzym là loại chất nào?", opts:["Lipid","Carbohydrate","Protein","Nucleic acid"], ans:2, explain:"Enzym là protein xúc tác các phản ứng sinh hóa" },
+      { q:"Nhiễm sắc thể ở người có:", opts:["23 cặp (46 chiếc)","24 cặp","22 cặp","46 cặp"], ans:0, explain:"Người bình thường có 46 NST (23 cặp)" },
+      { q:"Hormone insulin được sản xuất ở:", opts:["Gan","Thận","Tụy","Tim"], ans:2, explain:"Insulin do tế bào beta của tuyến tụy tiết ra" },
+      { q:"Quá trình tiêu hóa tinh bột bắt đầu ở:", opts:["Dạ dày","Ruột non","Miệng","Thực quản"], ans:2, explain:"Enzym amylase trong nước bọt bắt đầu tiêu hóa tinh bột ở miệng" },
+      { q:"Hệ miễn dịch bảo vệ cơ thể bằng cách:", opts:["Sản xuất hormone","Nhận diện và tiêu diệt mầm bệnh","Lọc máu","Tiêu hóa thức ăn"], ans:1, explain:"Hệ miễn dịch nhận diện kháng nguyên lạ và tạo kháng thể" },
+    ],
+    9: [
+      { q:"Định luật phân li (Mendel 1) phát biểu:", opts:["Các gen không liên quan phân li độc lập","Mỗi cặp nhân tố di truyền phân li độc lập khi tạo giao tử","Tính trội lấn át tính lặn","Gen nằm trên NST"], ans:1, explain:"Định luật phân li: cặp nhân tố DT (allele) tách rời khi tạo giao tử" },
+      { q:"Đột biến gen là:", opts:["Thay đổi kiểu hình","Biến đổi trong trình tự nucleotide của ADN","Thay đổi số NST","Biến đổi NST"], ans:1, explain:"Đột biến gen = thay đổi một hoặc vài cặp nucleotide trong ADN" },
+      { q:"Người bị bệnh Down có số NST là:", opts:["45","46","47","48"], ans:2, explain:"Down syndrome: trisomy 21, có 47 NST" },
+      { q:"Mã di truyền (codon) gồm mấy nucleotide?", opts:["1","2","3","4"], ans:2, explain:"Codon = 3 nucleotide liên tiếp mã hóa 1 amino acid" },
+      { q:"Tiến hóa theo Darwin dựa trên:", opts:["Đột biến chỉ định","Chọn lọc tự nhiên","Lai tạo có chọn lọc","Thích nghi có chủ đích"], ans:1, explain:"Darwin: Chọn lọc tự nhiên (natural selection) là động lực tiến hóa" },
+    ],
+    10: [
+      { q:"ATP là viết tắt của:", opts:["Amino Tri Phosphate","Adenosine Triphosphate","Adenine Total Protein","Acid Total Phosphate"], ans:1, explain:"ATP = Adenosine Triphosphate - 'đồng tiền năng lượng' tế bào" },
+      { q:"Chuỗi truyền electron xảy ra ở:", opts:["Tế bào chất","Nhân","Màng trong ty thể","Lưới nội chất"], ans:2, explain:"Chuỗi truyền electron trong màng trong ty thể tạo ra ATP" },
+      { q:"Quang hợp sáng xảy ra ở:", opts:["Stroma","Thylakoid","Tế bào chất","Nhân"], ans:1, explain:"Pha sáng quang hợp diễn ra ở màng thylakoid" },
+      { q:"Tế bào T cytotoxic (Tc) có chức năng:", opts:["Sản xuất kháng thể","Tiêu diệt tế bào nhiễm virus","Trình diện kháng nguyên","Điều hòa miễn dịch"], ans:1, explain:"Tế bào T độc (Tc/CD8+) tiêu diệt tế bào nhiễm và tế bào ung thư" },
+      { q:"Virus có thể nhân lên bằng cách:", opts:["Phân đôi","Lợi dụng bộ máy tổng hợp của tế bào chủ","Tự tổng hợp","Nẩy chồi đơn thuần"], ans:1, explain:"Virus không có ribosome nên phải dùng tế bào chủ để nhân bản" },
+    ],
+    11: [
+      { q:"Hormone ethylene ở thực vật gây ra:", opts:["Kéo dài tế bào","Chín quả và rụng lá","Ra hoa","Nảy mầm"], ans:1, explain:"Ethylene kích thích chín quả và rụng lá, rụng quả" },
+      { q:"Hệ thần kinh giao cảm hoạt động trong:", opts:["Nghỉ ngơi","Tình trạng khẩn cấp/stress","Ngủ","Tiêu hóa"], ans:1, explain:"Giao cảm: 'fight or flight' - tăng nhịp tim, huyết áp" },
+      { q:"Thụ tinh kép ở thực vật hạt kín tạo ra:", opts:["Chỉ phôi","Phôi và nội nhũ","Chỉ nội nhũ","Hạt phấn"], ans:1, explain:"Thụ tinh kép: 1 tinh trùng + noãn → phôi; 1 tinh trùng + nhân cực → nội nhũ" },
+      { q:"Quần xã sinh vật là:", opts:["Tập hợp cá thể cùng loài","Tập hợp nhiều quần thể khác loài cùng nơi","Toàn bộ sinh vật Trái Đất","Môi trường vô sinh"], ans:1, explain:"Quần xã = nhiều quần thể khác loài sống cùng nơi, cùng thời điểm" },
+      { q:"Chu kỳ nitơ quan trọng vì:", opts:["Nitơ làm mát không khí","Cây cần nitơ để tổng hợp protein","Nitơ là khí nhà kính","Nitơ cung cấp năng lượng"], ans:1, explain:"Nitơ cần để tổng hợp protein và axit nucleic" },
+    ],
+    12: [
+      { q:"Công nghệ CRISPR-Cas9 dùng để:", opts:["Đọc ADN","Chỉnh sửa gen chính xác","Sản xuất vaccine","Nhân bản vô tính"], ans:1, explain:"CRISPR-Cas9 là công cụ chỉnh sửa gen thế hệ mới, chính xác cao" },
+      { q:"Tế bào gốc đa năng (pluripotent) có thể:", opts:["Chỉ phân chia","Biệt hóa thành nhiều loại tế bào","Không phân chia","Chỉ tạo tế bào máu"], ans:1, explain:"Tế bào gốc đa năng có thể biệt hóa thành hầu hết loại tế bào" },
+      { q:"Kháng sinh diệt vi khuẩn bằng cách:", opts:["Phá màng nhân","Ức chế tổng hợp thành tế bào/protein/ADN vi khuẩn","Tiêu diệt tế bào chủ","Kích thích miễn dịch"], ans:1, explain:"Kháng sinh tấn công thành tế bào, ribosome 70S, hoặc ADN vi khuẩn" },
+      { q:"Chọn lọc tự nhiên tác động lên:", opts:["Kiểu gen","Kiểu hình","ADN","NST"], ans:1, explain:"Chọn lọc tự nhiên tác động qua kiểu hình, từ đó thay đổi kiểu gen" },
+      { q:"Hệ sinh thái bền vững cần:", opts:["Chỉ sinh vật","Đa dạng sinh học và chu trình vật chất","Nhiều loài thống trị","Không có sinh vật phân giải"], ans:1, explain:"Hệ ST bền vững cần đa dạng SH, chu trình vật chất và dòng năng lượng" },
+    ],
+  },
+
+  hoahoc: {
+    6:[
+      { q:"Nước tinh khiết có công thức:", opts:["H₂O₂","H₂O","HO","H₃O"], ans:1, explain:"Nước = H₂O (2 nguyên tử Hydro + 1 Oxy)" },
+      { q:"Kim loại nào nhẹ nhất?", opts:["Sắt","Nhôm","Vàng","Lithium"], ans:3, explain:"Lithium (Li) là kim loại nhẹ nhất (d=0,53g/cm³)" },
+      { q:"Muối ăn có công thức:", opts:["NaOH","NaCl","Na₂O","NaHCO₃"], ans:1, explain:"Muối ăn = NaCl (Natri Clorua)" },
+      { q:"Chất nào dẫn điện khi hòa tan vào nước?", opts:["Đường","Cát","Muối ăn","Dầu ăn"], ans:2, explain:"NaCl phân li thành Na⁺ và Cl⁻ trong nước → dẫn điện" },
+      { q:"Khí nào chiếm nhiều nhất trong không khí?", opts:["Oxy","CO₂","Nitơ","Argon"], ans:2, explain:"Nitơ (N₂) chiếm ~78% khí quyển" },
+    ],
+    7:[
+      { q:"Nguyên tử được tạo từ:", opts:["Proton và neutron","Proton, neutron và electron","Chỉ electron","Photon"], ans:1, explain:"Nguyên tử = hạt nhân (proton + neutron) + electron" },
+      { q:"Số nguyên tử số của Carbon là:", opts:["2","6","12","14"], ans:1, explain:"Carbon Z=6 (6 proton)" },
+      { q:"Phản ứng tỏa nhiệt là phản ứng:", opts:["Hấp thụ nhiệt","Giải phóng năng lượng nhiệt","Cần nhiệt độ cao","Không liên quan đến nhiệt"], ans:1, explain:"Phản ứng tỏa nhiệt (exothermic) giải phóng năng lượng ra môi trường" },
+      { q:"Axit có pH:", opts:["= 7","< 7","> 7","= 14"], ans:1, explain:"Axit: pH < 7; Trung tính: pH = 7; Bazơ: pH > 7" },
+      { q:"Kim loại nào phản ứng mạnh với nước ở nhiệt độ thường?", opts:["Fe","Cu","Na","Au"], ans:2, explain:"Na phản ứng mạnh với nước: 2Na + 2H₂O → 2NaOH + H₂↑" },
+    ],
+    8:[
+      { q:"Phương trình hóa học: Fe + HCl → FeCl₂ + H₂. Loại phản ứng này là:", opts:["Trao đổi","Thế","Phân hủy","Hóa hợp"], ans:1, explain:"Kim loại đẩy hydro ra khỏi axit → phản ứng thế" },
+      { q:"Trong bảng tuần hoàn, nhóm VIIA gọi là:", opts:["Kim loại kiềm","Kim loại kiềm thổ","Halogen","Khí hiếm"], ans:2, explain:"Nhóm VIIA = Halogen (F, Cl, Br, I, At)" },
+      { q:"Oxy hóa là quá trình:", opts:["Nhận electron","Nhường electron","Nhận proton","Nhường proton"], ans:1, explain:"Oxy hóa = mất electron (tăng số oxy hóa)" },
+      { q:"Axit sunfuric đặc có công thức:", opts:["HCl","HNO₃","H₂SO₄","H₃PO₄"], ans:2, explain:"Axit sunfuric = H₂SO₄" },
+      { q:"Muối FeSO₄ có tên gọi là:", opts:["Sắt(III) sunfat","Sắt(II) sunfat","Sắt sunfit","Sắt sunfua"], ans:1, explain:"FeSO₄ = Sắt(II) sunfat (Fe có hóa trị II)" },
+    ],
+    9:[
+      { q:"Ankan có công thức tổng quát:", opts:["CₙH₂ₙ","CₙH₂ₙ₊₂","CₙH₂ₙ₋₂","CₙHₙ"], ans:1, explain:"Ankan (alkane) no, mạch hở: CₙH₂ₙ₊₂" },
+      { q:"Etanol (cồn) có công thức:", opts:["CH₄","C₂H₅OH","CH₃OH","C₆H₁₂O₆"], ans:1, explain:"Ethanol = C₂H₅OH (rượu etylic)" },
+      { q:"Phản ứng trùng hợp (polymer hóa) tạo ra:", opts:["Monomer","Polyme","Dimer","Ion"], ans:1, explain:"Nhiều monomer cộng lại → polyme (VD: n CH₂=CH₂ → polyethylene)" },
+      { q:"Chất béo là este của:", opts:["Axit axetic và rượu","Glycerol và acid béo","Glucose và axit","Fructose và axit"], ans:1, explain:"Chất béo = triester của glycerol và acid béo" },
+      { q:"Glucozo có công thức:", opts:["C₁₂H₂₂O₁₁","C₆H₁₂O₆","C₂H₅OH","CH₃COOH"], ans:1, explain:"Glucose = C₆H₁₂O₆" },
+    ],
+    10:[
+      { q:"Liên kết cộng hóa trị phân cực xảy ra khi:", opts:["Hai nguyên tử giống nhau","Độ âm điện hai nguyên tử khác nhau","Có electron tự do","Có ion dương và âm"], ans:1, explain:"Liên kết CHT phân cực: khác độ âm điện → electron lệch về phía âm điện hơn" },
+      { q:"Entropy là thước đo:", opts:["Năng lượng","Sự hỗn loạn/mất trật tự","Nhiệt độ","Áp suất"], ans:1, explain:"Entropy (S) đo mức độ hỗn loạn (disorder) của hệ" },
+      { q:"Số lượng electron tối đa ở lớp L là:", opts:["2","8","18","32"], ans:1, explain:"Lớp L (n=2) chứa tối đa 2×2²=8 electron" },
+      { q:"Phản ứng của kim loại với nước tạo ra:", opts:["Oxit kim loại","Bazơ + H₂","Axit + H₂","Muối + H₂"], ans:1, explain:"VD: 2Na + 2H₂O → 2NaOH + H₂↑ (bazơ + hydro)" },
+      { q:"Dung dịch đệm có chức năng:", opts:["Tăng pH","Giảm pH","Duy trì pH ổn định","Loại bỏ axit"], ans:2, explain:"Dung dịch đệm (buffer) giữ pH gần như không đổi khi thêm axit/bazơ" },
+    ],
+    11:[
+      { q:"Benzene (C₆H₆) có cấu trúc:", opts:["Mạch thẳng","Vòng 6 cạnh với electron π liên hợp","Tam giác","Hình vuông"], ans:1, explain:"Benzene: vòng 6 carbon, 3 liên kết đôi xen kẽ, electron π liên hợp" },
+      { q:"Phản ứng thế electrophin (SE) thường xảy ra ở:", opts:["Ankan","Benzene","Anken","Andehyde"], ans:1, explain:"Benzene tham gia phản ứng thế electrophin (halogen hóa, nitro hóa...)" },
+      { q:"Andehyde bị oxy hóa thành:", opts:["Rượu","Axit carboxylic","Xeton","Ete"], ans:1, explain:"R-CHO + [O] → R-COOH (andehyde → axit)" },
+      { q:"Amino acid có cả nhóm:", opts:["–OH và –CHO","–NH₂ và –COOH","–SH và –OH","–COOH và –CHO"], ans:1, explain:"Amino acid chứa nhóm amin (–NH₂) và carboxyl (–COOH)" },
+      { q:"Polime nào dùng làm sợi nhân tạo (tơ nilon-6,6)?", opts:["Polyethylene","Polystyrene","Polyamide","Polyester"], ans:2, explain:"Nilon-6,6 là polyamide, tổng hợp từ hexamethylenediamine và adipic acid" },
+    ],
+    12:[
+      { q:"Phản ứng điện phân NaCl nóng chảy tạo ra:", opts:["Na + Cl₂","NaOH + Cl₂","NaOH + H₂","NaCl + H₂O"], ans:0, explain:"Điện phân NaCl nóng chảy: Na (catode) + Cl₂ (anode)" },
+      { q:"Kim loại được điều chế bằng điện phân chủ yếu là:", opts:["Fe, Cu","Al, Na, Mg","Au, Ag","Zn, Pb"], ans:1, explain:"Al, Na, Mg (rất hoạt động) chỉ điều chế được bằng điện phân" },
+      { q:"Ăn mòn điện hóa học xảy ra khi:", opts:["Một kim loại tiếp xúc với axit","Hai kim loại khác nhau tiếp xúc với dung dịch điện ly","Kim loại bị đốt nóng","Kim loại tiếp xúc với oxi"], ans:1, explain:"Ăn mòn điện hóa: cặp galvanic trong dung dịch điện ly" },
+      { q:"Thép là hợp kim của:", opts:["Fe và Cu","Fe và C","Fe và Ni","Fe và Cr"], ans:1, explain:"Thép = hợp kim của Fe và C (0,02–2,14% carbon)" },
+      { q:"Xà phòng có tác dụng tẩy rửa nhờ:", opts:["Tính axit","Cấu trúc lưỡng cực (đầu ưa nước + đầu kỵ nước)","Tính kiềm mạnh","Chứa enzyme"], ans:1, explain:"Xà phòng là muối carboxylate: đầu phân cực (COO⁻) + đuôi không cực (hydrocarbon)" },
+    ],
+  },
+
+  tinhoc: {
+    6:[
+      { q:"Đơn vị nhỏ nhất lưu trữ dữ liệu máy tính là:", opts:["Byte","Kilobyte","Bit","Megabyte"], ans:2, explain:"Bit (binary digit) = 0 hoặc 1, là đơn vị nhỏ nhất" },
+      { q:"1 Byte bằng bao nhiêu bit?", opts:["4","8","16","32"], ans:1, explain:"1 Byte = 8 bit" },
+      { q:"CPU là viết tắt của:", opts:["Central Power Unit","Central Processing Unit","Computer Power Unit","Core Processing Unit"], ans:1, explain:"CPU = Central Processing Unit (bộ xử lý trung tâm)" },
+      { q:"Hệ điều hành phổ biến nhất là:", opts:["Excel","Windows","Word","Chrome"], ans:1, explain:"Windows của Microsoft là HĐH phổ biến nhất trên máy tính" },
+      { q:"File có đuôi .docx là file của phần mềm:", opts:["Excel","PowerPoint","Word","Notepad"], ans:2, explain:".docx là định dạng file của Microsoft Word" },
+    ],
+    7:[
+      { q:"Internet là:", opts:["Một phần mềm","Mạng máy tính toàn cầu","Một loại HĐH","Một loại thiết bị"], ans:1, explain:"Internet = mạng kết nối hàng tỉ thiết bị trên toàn thế giới" },
+      { q:"HTML là ngôn ngữ:", opts:["Lập trình","Đánh dấu siêu văn bản","Hỏi cơ sở dữ liệu","Hệ thống"], ans:1, explain:"HTML = HyperText Markup Language, ngôn ngữ tạo trang web" },
+      { q:"RAM là bộ nhớ:", opts:["Dài hạn","Tạm thời (khi tắt máy mất dữ liệu)","Chỉ đọc","Ngoài"], ans:1, explain:"RAM = Random Access Memory, lưu tạm dữ liệu đang chạy" },
+      { q:"Virus máy tính là:", opts:["Lỗi phần cứng","Phần mềm độc hại tự nhân bản","Bụi trong máy","Lỗi điện"], ans:1, explain:"Virus máy tính là malware có khả năng tự sao chép và lây lan" },
+      { q:"Thuật toán là:", opts:["Một ngôn ngữ lập trình","Dãy các bước hữu hạn giải quyết vấn đề","Một phần mềm","Loại dữ liệu"], ans:1, explain:"Thuật toán (algorithm) = tập hợp các bước có thứ tự để giải quyết bài toán" },
+    ],
+    8:[
+      { q:"Trong Pascal/Python, vòng lặp nào chạy khi điều kiện đúng?", opts:["for","while","do-while","repeat"], ans:1, explain:"while loop: lặp khi điều kiện TRUE" },
+      { q:"Cấu trúc dữ liệu nào hoạt động theo nguyên tắc LIFO?", opts:["Queue","Stack","Array","Linked List"], ans:1, explain:"Stack (ngăn xếp) = LIFO: Last In First Out" },
+      { q:"Hệ nhị phân dùng các ký số:", opts:["0,1,2","0,1","0-7","0-9"], ans:1, explain:"Hệ nhị phân (binary) chỉ dùng 0 và 1" },
+      { q:"1010₂ trong hệ thập phân là:", opts:["8","10","12","14"], ans:1, explain:"1×2³+0×2²+1×2¹+0×2⁰ = 8+0+2+0 = 10" },
+      { q:"Kiểu dữ liệu nào lưu văn bản?", opts:["Integer","Float","String","Boolean"], ans:2, explain:"String (chuỗi ký tự) lưu trữ văn bản" },
+    ],
+    9:[
+      { q:"SQL dùng để:", opts:["Tạo giao diện web","Quản lý cơ sở dữ liệu","Lập trình hệ thống","Thiết kế đồ họa"], ans:1, explain:"SQL = Structured Query Language, truy vấn và quản lý CSDL" },
+      { q:"Câu lệnh SELECT trong SQL dùng để:", opts:["Xóa dữ liệu","Truy vấn/đọc dữ liệu","Cập nhật dữ liệu","Tạo bảng"], ans:1, explain:"SELECT truy vấn (đọc) dữ liệu từ bảng" },
+      { q:"Mạng LAN là:", opts:["Mạng toàn cầu","Mạng cục bộ (trong tòa nhà/phòng)","Mạng không dây","Internet"], ans:1, explain:"LAN = Local Area Network, mạng cục bộ phạm vi nhỏ" },
+      { q:"Giao thức HTTPS khác HTTP ở chỗ:", opts:["Nhanh hơn","Mã hóa an toàn hơn (SSL/TLS)","Dùng ít băng thông","Chỉ cho email"], ans:1, explain:"HTTPS dùng SSL/TLS mã hóa dữ liệu truyền, an toàn hơn HTTP" },
+      { q:"Đệ quy (recursion) là:", opts:["Vòng lặp for","Hàm gọi chính nó","Mảng đa chiều","Biến toàn cục"], ans:1, explain:"Đệ quy = hàm tự gọi lại chính nó với dữ liệu nhỏ hơn" },
+    ],
+    10:[
+      { q:"Độ phức tạp O(n log n) thường gặp ở thuật toán:", opts:["Tìm kiếm tuyến tính","Sắp xếp nổi bọt","Merge Sort","Tìm kiếm nhị phân"], ans:2, explain:"Merge Sort và Quick Sort có độ phức tạp O(n log n)" },
+      { q:"Python là ngôn ngữ:", opts:["Biên dịch","Thông dịch","Hợp ngữ","Máy"], ans:1, explain:"Python là ngôn ngữ thông dịch (interpreted), chạy dòng lệnh theo dòng" },
+      { q:"Cấu trúc dữ liệu cây nhị phân tìm kiếm (BST): nút con trái có giá trị:", opts:["Lớn hơn nút cha","Nhỏ hơn nút cha","Bằng nút cha","Ngẫu nhiên"], ans:1, explain:"BST: trái < cha < phải" },
+      { q:"Giao thức TCP/IP có bao nhiêu tầng?", opts:["4","5","7","3"], ans:0, explain:"TCP/IP model có 4 tầng: Link, Internet, Transport, Application" },
+      { q:"Mã hóa RSA dựa trên bài toán:", opts:["Sắp xếp","Phân tích số lớn thành tích các số nguyên tố","Tìm kiếm","Đồ thị"], ans:1, explain:"RSA an toàn dựa trên sự khó khăn của bài toán phân tích số nguyên tố" },
+    ],
+    11:[
+      { q:"Trí tuệ nhân tạo (AI) thuộc lĩnh vực:", opts:["Vật lý","Khoa học máy tính","Hóa học","Sinh học"], ans:1, explain:"AI là nhánh của Computer Science mô phỏng trí thông minh người" },
+      { q:"Machine Learning là:", opts:["Máy tính tự học từ dữ liệu","Lập trình thủ công","Thiết kế phần cứng","Mạng máy tính"], ans:0, explain:"ML: thuật toán học từ dữ liệu mà không cần lập trình tường minh" },
+      { q:"Big Data đặc trưng bởi 3V:", opts:["Volume, Velocity, Variety","Value, Vision, Variety","Volume, Value, Vision","Velocity, Value, Volume"], ans:0, explain:"3V của Big Data: Volume (dung lượng), Velocity (tốc độ), Variety (đa dạng)" },
+      { q:"Blockchain là công nghệ:", opts:["Lưu trữ file","Sổ cái phân tán, không thể thay đổi","Mạng xã hội","Hệ điều hành"], ans:1, explain:"Blockchain = distributed ledger, dữ liệu được mã hóa và liên kết theo chuỗi" },
+      { q:"Cloud Computing cung cấp:", opts:["Phần cứng vật lý","Dịch vụ điện toán qua internet","Phần mềm đóng hộp","Mạng cục bộ"], ans:1, explain:"Cloud Computing: IaaS, PaaS, SaaS qua internet" },
+    ],
+    12:[
+      { q:"Mạng neural nhân tạo (ANN) được lấy cảm hứng từ:", opts:["Mạch điện","Não người","Cây quyết định","Thuật toán sắp xếp"], ans:1, explain:"ANN mô phỏng cách các neuron trong não kết nối và xử lý thông tin" },
+      { q:"DevOps là:", opts:["Ngôn ngữ lập trình","Kết hợp Development và Operations","Hệ điều hành","Loại CSDL"], ans:1, explain:"DevOps = văn hóa/thực hành kết hợp phát triển và vận hành phần mềm" },
+      { q:"Docker dùng để:", opts:["Thiết kế UI","Đóng gói ứng dụng trong container","Quản lý CSDL","Viết code"], ans:1, explain:"Docker đóng gói app + dependencies vào container, chạy nhất quán mọi môi trường" },
+      { q:"API REST sử dụng phương thức HTTP nào để lấy dữ liệu?", opts:["POST","PUT","GET","DELETE"], ans:2, explain:"GET = lấy/đọc dữ liệu trong REST API" },
+      { q:"Thuật toán Deep Learning nổi tiếng dùng cho nhận dạng ảnh:", opts:["Linear Regression","CNN (Convolutional Neural Network)","K-means","Decision Tree"], ans:1, explain:"CNN đặc biệt hiệu quả cho xử lý ảnh và nhận dạng" },
+    ],
+  },
+};
+
+// ─── UTILS ────────────────────────────────────────────────────
+const ls = (k,d) => { try { return JSON.parse(localStorage.getItem(k))??d; } catch { return d; } };
+const lss = (k,v) => localStorage.setItem(k, JSON.stringify(v));
+const shuffle = arr => [...arr].sort(()=>Math.random()-.5);
+const TIMER_SEC = 20;
+
+// ─── STYLES ──────────────────────────────────────────────────
+const F = { display:"'Baloo 2', cursive", body:"'Nunito', sans-serif" };
+const CSS = `
+  @keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+  @keyframes shake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  @keyframes correct{0%{background:#065f46}50%{background:#059669}100%{background:#065f46}}
+  @keyframes timerWarn{0%,100%{color:#ef4444}50%{color:#fca5a5}}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+  @keyframes confetti-fall{to{transform:translateY(110vh) rotate(720deg);opacity:0}}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Nunito',sans-serif;background:#0a0e1a}
+  ::-webkit-scrollbar{width:4px}
+  ::-webkit-scrollbar-track{background:#0a0e1a}
+  ::-webkit-scrollbar-thumb{background:#1e293b;border-radius:2px}
+`;
+
+// ─── CONFETTI ─────────────────────────────────────────────────
+function Confetti({ active }) {
+  const items = useRef(Array.from({length:40},(_,i)=>({
+    id:i, x:Math.random()*100, color:["#fbbf24","#60a5fa","#4ade80","#f472b6","#a78bfa","#fb923c"][i%6],
+    size:Math.random()*10+6, delay:Math.random()*1, dur:Math.random()*2+1.5, shape:i%3,
+  }))).current;
+  if(!active) return null;
+  return (
+    <div style={{position:"fixed",inset:0,pointerEvents:"none",zIndex:9999,overflow:"hidden"}}>
+      {items.map(c=>(
+        <div key={c.id} style={{
+          position:"absolute",top:"-10px",left:`${c.x}%`,
+          width:c.size,height:c.size,background:c.color,
+          borderRadius:c.shape===0?"50%":c.shape===1?"2px":"50% 0",
+          animation:`confetti-fall ${c.dur}s ease-in ${c.delay}s forwards`,
+          opacity:0.9,
+        }}/>
+      ))}
+    </div>
+  );
+}
+
+// ─── TIMER RING ────────────────────────────────────────────────
+function TimerRing({ sec, total=TIMER_SEC }) {
+  const r = 22, circ = 2*Math.PI*r;
+  const pct = sec/total;
+  const color = sec<=5 ? "#ef4444" : sec<=10 ? "#f59e0b" : "#4ade80";
+  return (
+    <svg width="56" height="56" style={{flexShrink:0}}>
+      <circle cx="28" cy="28" r={r} fill="none" stroke="#1e293b" strokeWidth="4"/>
+      <circle cx="28" cy="28" r={r} fill="none" stroke={color} strokeWidth="4"
+        strokeDasharray={circ} strokeDashoffset={circ*(1-pct)}
+        strokeLinecap="round" transform="rotate(-90 28 28)"
+        style={{transition:"stroke-dashoffset 1s linear, stroke .3s"}}/>
+      <text x="28" y="33" textAnchor="middle" fill={color}
+        style={{fontFamily:F.display,fontSize:13,fontWeight:700,animation:sec<=5?"timerWarn 0.5s infinite":"none"}}>{sec}</text>
+    </svg>
+  );
+}
+
+// ─── MAIN APP ─────────────────────────────────────────────────
+export default function QuizApp() {
+  const [screen, setScreen]       = useState("home"); // home|grade|subject|quiz|result|stats
+  const [selGrade, setSelGrade]   = useState(null);
+  const [selSubject, setSelSubject]= useState(null);
+  const [questions, setQuestions] = useState([]);
+  const [qIdx, setQIdx]           = useState(0);
+  const [chosen, setChosen]       = useState(null);   // index picked
+  const [phase, setPhase]         = useState("ask");  // ask|feedback
+  const [score, setScore]         = useState(0);
+  const [results, setResults]     = useState([]);     // {correct,chosen,q}
+  const [timerSec, setTimerSec]   = useState(TIMER_SEC);
+  const [confetti, setConfetti]   = useState(false);
+  const [shake, setShake]         = useState(false);
+  const [stats, setStats]         = useState(()=>ls("sq_quiz_stats",{}));
+  const timerRef = useRef(null);
+
+  useEffect(()=>{ if(confetti){ setTimeout(()=>setConfetti(false),3000); } },[confetti]);
+
+  // timer
+  useEffect(()=>{
+    if(screen!=="quiz"||phase!=="ask") { clearInterval(timerRef.current); return; }
+    setTimerSec(TIMER_SEC);
+    timerRef.current = setInterval(()=>{
+      setTimerSec(s=>{
+        if(s<=1){ clearInterval(timerRef.current); handleAnswer(-1); return TIMER_SEC; }
+        return s-1;
+      });
+    },1000);
+    return ()=>clearInterval(timerRef.current);
+  },[qIdx, screen, phase]);
+
+  const startQuiz = useCallback(()=>{
+    const pool = QB[selSubject.id]?.[selGrade] || [];
+    if(!pool.length){ alert("Chưa có câu hỏi cho môn/lớp này!"); return; }
+    const shuffled = shuffle(pool).slice(0,Math.min(10,pool.length));
+    setQuestions(shuffled);
+    setQIdx(0); setScore(0); setResults([]);
+    setChosen(null); setPhase("ask");
+    setScreen("quiz");
+  },[selSubject,selGrade]);
+
+  const handleAnswer = useCallback((idx)=>{
+    if(phase!=="ask") return;
+    clearInterval(timerRef.current);
+    const q = questions[qIdx];
+    const correct = idx === q.ans;
+    setChosen(idx);
+    setPhase("feedback");
+    if(correct){ setScore(s=>s+1); if(idx!==-1) setConfetti(true); }
+    else { setShake(true); setTimeout(()=>setShake(false),600); }
+    setResults(r=>[...r,{correct,chosen:idx,q}]);
+  },[phase,questions,qIdx]);
+
+  const nextQ = useCallback(()=>{
+    if(qIdx+1 >= questions.length){
+      // save stats
+      const key = `${selSubject.id}_${selGrade}`;
+      const cur = stats[key]||{played:0,totalScore:0,best:0};
+      const newBest = Math.max(cur.best, score+1);
+      const updated = {...stats,[key]:{played:cur.played+1,totalScore:cur.totalScore+score+(results[qIdx]?.correct?1:0), best:newBest}};
+      setStats(updated); lss("sq_quiz_stats",updated);
+      setScreen("result");
+    } else {
+      setQIdx(i=>i+1); setChosen(null); setPhase("ask");
+    }
+  },[qIdx,questions.length,score,results,selSubject,selGrade,stats]);
+
+  const pct = questions.length ? Math.round((qIdx/questions.length)*100) : 0;
+  const finalScore = results.filter(r=>r.correct).length;
+
+  // ── HOME ───────────────────────────────────────────────────
+  if(screen==="home") return (
+    <div style={{minHeight:"100vh",background:"linear-gradient(160deg,#0a0e1a 0%,#0d1b2a 50%,#0a0e1a 100%)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:20,fontFamily:F.body}}>
+      <InjectFonts/>
+      <style>{CSS}</style>
+      <Confetti active={confetti}/>
+      <div style={{maxWidth:440,width:"100%",animation:"fadeUp .5s ease"}}>
+        {/* logo */}
+        <div style={{textAlign:"center",marginBottom:32}}>
+          <div style={{fontSize:60,marginBottom:8,animation:"float 3s ease-in-out infinite"}}>🎯</div>
+          <div style={{fontFamily:F.display,fontSize:32,fontWeight:800,color:"#fff",letterSpacing:1}}>
+            Quiz<span style={{color:"#fbbf24"}}>Master</span>
+          </div>
+          <div style={{color:"#64748b",fontSize:14,marginTop:4}}>Ôn tập thông minh • Lớp 6 – 12</div>
+        </div>
+
+        {/* subjects grid */}
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10,marginBottom:24}}>
+          {SUBJECTS.map(s=>(
+            <div key={s.id} style={{
+              background:`${s.bg}`,border:`1px solid ${s.color}33`,
+              borderRadius:12,padding:"12px 6px",textAlign:"center",cursor:"pointer",
+              transition:"all .2s",
+            }}
+            onMouseEnter={e=>{e.currentTarget.style.border=`1px solid ${s.color}`;e.currentTarget.style.transform="scale(1.05)";}}
+            onMouseLeave={e=>{e.currentTarget.style.border=`1px solid ${s.color}33`;e.currentTarget.style.transform="none";}}
+            onClick={()=>{setSelSubject(s);setScreen("grade");}}>
+              <div style={{fontSize:24}}>{s.icon}</div>
+              <div style={{fontFamily:F.body,fontSize:9,color:s.color,marginTop:4,fontWeight:700}}>{s.name}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* stats quick */}
+        {Object.keys(stats).length>0 && (
+          <div style={{background:"#0d1117",border:"1px solid #1e293b",borderRadius:14,padding:14,marginBottom:16}}>
+            <div style={{fontFamily:F.body,fontSize:11,color:"#475569",marginBottom:8,fontWeight:700,textTransform:"uppercase",letterSpacing:1}}>Kết quả gần đây</div>
+            <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+              {Object.entries(stats).slice(0,6).map(([k,v])=>{
+                const [sid,gr]=k.split("_");
+                const sub=SUBJECTS.find(s=>s.id===sid);
+                return sub?(
+                  <div key={k} style={{display:"flex",alignItems:"center",gap:5,background:"#0a0e17",borderRadius:8,padding:"5px 8px",border:`1px solid ${sub.color}22`}}>
+                    <span style={{fontSize:14}}>{sub.icon}</span>
+                    <span style={{fontSize:10,color:"#64748b"}}>Lớp {gr}</span>
+                    <span style={{fontFamily:F.display,fontSize:10,color:sub.color,fontWeight:700}}>Best: {v.best}/{QB[sid]?.[gr]?.length||5}</span>
+                  </div>
+                ):null;
+              })}
+            </div>
+          </div>
+        )}
+
+        <div style={{textAlign:"center",color:"#334155",fontSize:12}}>Chọn môn học để bắt đầu →</div>
+      </div>
+    </div>
+  );
+
+  // ── GRADE SELECT ───────────────────────────────────────────
+  if(screen==="grade") return (
+    <div style={{minHeight:"100vh",background:"#0a0e1a",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:20,fontFamily:F.body}}>
+      <InjectFonts/>
+      <style>{CSS}</style>
+      <div style={{maxWidth:400,width:"100%",animation:"fadeUp .4s ease"}}>
+        <button onClick={()=>setScreen("home")} style={{background:"none",border:"none",color:"#60a5fa",cursor:"pointer",fontSize:13,marginBottom:20,display:"flex",alignItems:"center",gap:4}}>
+          ← Quay lại
+        </button>
+        <div style={{textAlign:"center",marginBottom:28}}>
+          <div style={{fontSize:40,marginBottom:8}}>{selSubject?.icon}</div>
+          <div style={{fontFamily:F.display,fontSize:22,fontWeight:800,color:selSubject?.color}}>{selSubject?.name}</div>
+          <div style={{color:"#64748b",fontSize:13,marginTop:4}}>Chọn lớp học</div>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
+          {GRADES.map(g=>{
+            const key=`${selSubject?.id}_${g}`;
+            const s=stats[key];
+            const has=QB[selSubject?.id]?.[g]?.length>0;
+            return (
+              <div key={g} onClick={()=>{ if(!has) return; setSelGrade(g); startQuiz(); }}
+                style={{
+                  padding:"14px 8px",borderRadius:12,textAlign:"center",
+                  cursor:has?"pointer":"not-allowed",
+                  background:has?"#0d1117":"#080c12",
+                  border:`1.5px solid ${has?(selGrade===g?selSubject?.color:selSubject?.color+"33"):"#0d1117"}`,
+                  opacity:has?1:0.35,
+                  transition:"all .15s",
+                }}
+                onMouseEnter={e=>has&&(e.currentTarget.style.transform="scale(1.05)")}
+                onMouseLeave={e=>(e.currentTarget.style.transform="none")}
+              >
+                <div style={{fontFamily:F.display,fontSize:20,fontWeight:800,color:has?selSubject?.color:"#334155"}}>
+                  {g}
+                </div>
+                <div style={{fontSize:10,color:"#475569",marginTop:2}}>Lớp {g}</div>
+                {s && <div style={{fontSize:9,color:"#fbbf24",marginTop:3,fontFamily:F.display}}>Best {s.best}✓</div>}
+                {!has && <div style={{fontSize:9,color:"#374151",marginTop:2}}>Sắp có</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+
+  // ── QUIZ ───────────────────────────────────────────────────
+  if(screen==="quiz") {
+    const q = questions[qIdx];
+    if(!q) return null;
+    const optColors = ["#3b82f6","#8b5cf6","#10b981","#f59e0b"];
+    return (
+      <div style={{minHeight:"100vh",background:"#0a0e1a",display:"flex",flexDirection:"column",padding:"16px 14px",fontFamily:F.body}}>
+        <InjectFonts/>
+        <style>{CSS}</style>
+        <Confetti active={confetti}/>
+
+        {/* header */}
+        <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:14}}>
+          <div style={{width:36,height:36,borderRadius:10,background:selSubject?.bg,border:`1px solid ${selSubject?.color}44`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:18}}>
+            {selSubject?.icon}
+          </div>
+          <div style={{flex:1}}>
+            <div style={{fontFamily:F.body,fontSize:11,color:"#475569",fontWeight:700}}>{selSubject?.name} • Lớp {selGrade}</div>
+            <div style={{height:6,background:"#1e293b",borderRadius:3,marginTop:4,overflow:"hidden"}}>
+              <div style={{height:"100%",width:`${pct}%`,background:`linear-gradient(90deg,${selSubject?.color},${selSubject?.color}cc)`,borderRadius:3,transition:"width .4s ease"}}/>
+            </div>
+          </div>
+          <div style={{fontFamily:F.display,fontSize:12,color:"#fbbf24",fontWeight:700,flexShrink:0}}>
+            {qIdx+1}/{questions.length}
+          </div>
+          <TimerRing sec={timerSec}/>
+        </div>
+
+        {/* score */}
+        <div style={{display:"flex",gap:8,marginBottom:14}}>
+          <div style={{flex:1,background:"#0d1117",border:"1px solid #1e293b",borderRadius:10,padding:"8px 12px",display:"flex",alignItems:"center",gap:6}}>
+            <span style={{fontSize:16}}>⭐</span>
+            <div>
+              <div style={{fontFamily:F.display,fontSize:16,fontWeight:800,color:"#fbbf24"}}>{score}</div>
+              <div style={{fontSize:9,color:"#475569"}}>Điểm</div>
+            </div>
+          </div>
+          <div style={{flex:1,background:"#0d1117",border:"1px solid #1e293b",borderRadius:10,padding:"8px 12px",display:"flex",alignItems:"center",gap:6}}>
+            <span style={{fontSize:16}}>🔥</span>
+            <div>
+              <div style={{fontFamily:F.display,fontSize:16,fontWeight:800,color:"#f97316"}}>{results.filter(r=>r.correct).length}</div>
+              <div style={{fontSize:9,color:"#475569"}}>Đúng</div>
+            </div>
+          </div>
+          <div style={{flex:1,background:"#0d1117",border:"1px solid #1e293b",borderRadius:10,padding:"8px 12px",display:"flex",alignItems:"center",gap:6}}>
+            <span style={{fontSize:16}}>💔</span>
+            <div>
+              <div style={{fontFamily:F.display,fontSize:16,fontWeight:800,color:"#ef4444"}}>{results.filter(r=>!r.correct).length}</div>
+              <div style={{fontSize:9,color:"#475569"}}>Sai</div>
+            </div>
+          </div>
+        </div>
+
+        {/* question */}
+        <div style={{
+          background:"#0d1117",border:"1px solid #1e293b",borderRadius:16,
+          padding:"18px 16px",marginBottom:14,
+          animation:"fadeUp .3s ease",
+          minHeight:100,display:"flex",alignItems:"center",
+        }}>
+          <p style={{fontFamily:F.body,fontSize:16,fontWeight:700,color:"#f1f5f9",lineHeight:1.5}}>
+            <span style={{color:selSubject?.color,marginRight:8,fontFamily:F.display}}>Q{qIdx+1}.</span>
+            {q.q}
+          </p>
+        </div>
+
+        {/* options */}
+        <div style={{display:"flex",flexDirection:"column",gap:10,animation: shake?"shake .4s ease":"none"}} key={qIdx}>
+          {q.opts.map((opt,i)=>{
+            let bg="#0d1117", border=`1px solid #1e293b`, color="#e2e8f0", icon=null;
+            if(phase==="feedback"){
+              if(i===q.ans){ bg="#052e16"; border="1px solid #22c55e"; color="#4ade80"; icon="✓"; }
+              else if(i===chosen && chosen!==q.ans){ bg="#1f0606"; border="1px solid #ef4444"; color="#f87171"; icon="✗"; }
+              else { color="#374151"; }
+            } else if(chosen===i) { bg=`${optColors[i]}22`; border=`1px solid ${optColors[i]}`; color=optColors[i]; }
+            return (
+              <button key={i} onClick={()=>handleAnswer(i)} disabled={phase==="feedback"}
+                style={{
+                  padding:"13px 16px",borderRadius:12,border,background:bg,color,
+                  cursor:phase==="ask"?"pointer":"default",
+                  fontFamily:F.body,fontSize:14,fontWeight:600,textAlign:"left",
+                  display:"flex",alignItems:"center",gap:10,transition:"all .15s",
+                  outline:"none",
+                }}
+                onMouseEnter={e=>phase==="ask"&&(e.currentTarget.style.borderColor=optColors[i])}
+                onMouseLeave={e=>phase==="ask"&&(e.currentTarget.style.borderColor="#1e293b")}
+              >
+                <span style={{fontFamily:F.display,fontSize:12,fontWeight:800,color:optColors[i],minWidth:20}}>
+                  {["A","B","C","D"][i]}
+                </span>
+                <span style={{flex:1}}>{opt}</span>
+                {icon && <span style={{fontSize:18}}>{icon}</span>}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* feedback */}
+        {phase==="feedback" && (
+          <div style={{
+            marginTop:14,padding:"12px 14px",borderRadius:12,
+            background: chosen===q.ans?"#052e16":"#1f0606",
+            border:`1px solid ${chosen===q.ans?"#22c55e":"#ef4444"}`,
+            animation:"fadeUp .3s ease",
+          }}>
+            <div style={{fontFamily:F.body,fontSize:13,fontWeight:700,color:chosen===q.ans?"#4ade80":"#f87171",marginBottom:4}}>
+              {chosen===-1?"⏰ Hết giờ!":chosen===q.ans?"🎉 Chính xác!":"❌ Sai rồi!"}
+            </div>
+            <div style={{fontFamily:F.body,fontSize:12,color:"#94a3b8",lineHeight:1.5}}>{q.explain}</div>
+            <button onClick={nextQ} style={{
+              marginTop:10,padding:"9px 20px",borderRadius:10,
+              background:chosen===q.ans?"#059669":"#dc2626",
+              color:"#fff",border:"none",cursor:"pointer",
+              fontFamily:F.display,fontSize:11,fontWeight:700,
+            }}>
+              {qIdx+1>=questions.length?"Xem kết quả →":"Câu tiếp theo →"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── RESULT ─────────────────────────────────────────────────
+  if(screen==="result") {
+    const pct2 = Math.round((finalScore/questions.length)*100);
+    const grade = pct2>=90?"S":pct2>=70?"A":pct2>=50?"B":pct2>=30?"C":"D";
+    const gradeColor = {S:"#fbbf24",A:"#4ade80",B:"#60a5fa",C:"#f97316",D:"#ef4444"}[grade];
+    const gradeMsg = {S:"Xuất sắc! Bạn là thiên tài! 🌟",A:"Tuyệt vời! Làm rất tốt! 🎉",B:"Khá giỏi! Tiếp tục cố gắng! 💪",C:"Cần ôn thêm nhé! 📚",D:"Đừng nản! Thử lại thôi! 🔥"}[grade];
+    return (
+      <div style={{minHeight:"100vh",background:"#0a0e1a",padding:"20px 14px",fontFamily:F.body}}>
+        <InjectFonts/>
+        <style>{CSS}</style>
+        <Confetti active={pct2>=70}/>
+        <div style={{maxWidth:440,margin:"0 auto",animation:"fadeUp .4s ease"}}>
+          {/* grade card */}
+          <div style={{
+            background:`linear-gradient(135deg,${gradeColor}11,#0d1117)`,
+            border:`2px solid ${gradeColor}55`,borderRadius:20,
+            padding:"28px 20px",textAlign:"center",marginBottom:16,
+            boxShadow:`0 0 40px ${gradeColor}22`,
+          }}>
+            <div style={{fontFamily:F.display,fontSize:72,fontWeight:900,color:gradeColor,textShadow:`0 0 30px ${gradeColor}66`,marginBottom:8}}>{grade}</div>
+            <div style={{fontFamily:F.body,fontSize:16,color:"#fff",fontWeight:700,marginBottom:4}}>{gradeMsg}</div>
+            <div style={{fontFamily:F.display,fontSize:28,fontWeight:800,color:"#fff",marginBottom:4}}>
+              {finalScore} <span style={{color:"#475569",fontSize:18}}>/ {questions.length}</span>
+            </div>
+            <div style={{fontFamily:F.body,fontSize:13,color:"#64748b"}}>{pct2}% chính xác</div>
+          </div>
+
+          {/* review */}
+          <div style={{background:"#0d1117",border:"1px solid #1e293b",borderRadius:16,padding:"14px",marginBottom:16}}>
+            <div style={{fontFamily:F.body,fontSize:12,color:"#475569",fontWeight:700,textTransform:"uppercase",letterSpacing:1,marginBottom:10}}>Xem lại đáp án</div>
+            <div style={{display:"flex",flexDirection:"column",gap:8}}>
+              {results.map((r,i)=>(
+                <div key={i} style={{display:"flex",alignItems:"flex-start",gap:10,padding:"10px 10px",background:"#080c12",borderRadius:10,border:`1px solid ${r.correct?"#22c55e22":"#ef444422"}`}}>
+                  <span style={{fontSize:16,flexShrink:0}}>{r.correct?"✅":"❌"}</span>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{fontFamily:F.body,fontSize:11,fontWeight:600,color:"#94a3b8",marginBottom:2}}>Câu {i+1}</div>
+                    <div style={{fontFamily:F.body,fontSize:12,color:"#e2e8f0",marginBottom:3}}>{r.q.q.slice(0,60)}...</div>
+                    <div style={{fontFamily:F.body,fontSize:11,color:"#4ade80"}}>✓ {r.q.opts[r.q.ans]}</div>
+                    {!r.correct && r.chosen>=0 && <div style={{fontFamily:F.body,fontSize:11,color:"#f87171"}}>✗ {r.q.opts[r.chosen]}</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* actions */}
+          <div style={{display:"flex",gap:10}}>
+            <button onClick={()=>{setScreen("quiz");setQIdx(0);setScore(0);setResults([]);setChosen(null);setPhase("ask");setQuestions(shuffle(QB[selSubject?.id]?.[selGrade]||[]).slice(0,10));}}
+              style={{flex:1,padding:"13px",borderRadius:12,background:`${selSubject?.color}22`,border:`1.5px solid ${selSubject?.color}`,color:selSubject?.color,cursor:"pointer",fontFamily:F.display,fontSize:11,fontWeight:700}}>
+              🔄 Thử lại
+            </button>
+            <button onClick={()=>setScreen("grade")}
+              style={{flex:1,padding:"13px",borderRadius:12,background:"#0d1117",border:"1.5px solid #1e293b",color:"#94a3b8",cursor:"pointer",fontFamily:F.display,fontSize:11,fontWeight:700}}>
+              📚 Đổi lớp
+            </button>
+            <button onClick={()=>setScreen("home")}
+              style={{flex:1,padding:"13px",borderRadius:12,background:"#0d1117",border:"1.5px solid #1e293b",color:"#94a3b8",cursor:"pointer",fontFamily:F.display,fontSize:11,fontWeight:700}}>
+              🏠 Home
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
